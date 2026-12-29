@@ -16,15 +16,16 @@ except ImportError:  # Allows importing/linting outside an AMPEL environment
     ZTFIdMapper = None
 
 
-DEFAULT_PROJECTION: dict[str, int] = {
-    "body.sncosmo_result.paramdict": 1,
-    "body.sncosmo_result.errors": 1,
-    "body.sncosmo_result.fit_metrics": 1,
-    "body.sncosmo_result.chisq": 1,
-    "body.sncosmo_result.ndof": 1,
-    "stock": 1,
-    "_id": 0,
-}
+DEFAULT_PROJECTION: dict[str, int] = { 
+        "_id": 0,
+        "stock": 1,
+        "body.sncosmo_result.paramdict": 1,
+        "body.sncosmo_result.errors": 1,
+        "body.sncosmo_result.chisq": 1,
+        "body.sncosmo_result.ndof": 1,
+    }
+
+
 
 OUTPUT_COLUMNS: list[str] = [
     "ztf_id",
@@ -76,7 +77,7 @@ def strip_to_df(
         stock_id = doc.get("stock")
         if stock_id is None:
             continue
-
+        # Fix ZTF_Id mapper 
         if ZTFIdMapper is not None:
             ztf_id = ZTFIdMapper.to_ext_id(stock_id)
         else:
@@ -84,10 +85,11 @@ def strip_to_df(
 
         ra, dec = radec_lookup.get(str(ztf_id), (float("nan"), float("nan")))
 
+        # not needed 
         result = _extract_sncosmo_result(doc)
         if result is None:
             continue
-
+        #need to rework as structure changed 
         params = list((result.get("paramdict") or {}).values())
         errors = list((result.get("errors") or {}).values())
         metrics = result.get("fit_metrics") or {}
@@ -131,14 +133,16 @@ def export_t2_fits_to_csv(
 ) -> pd.DataFrame:
     """Query successful SNCosmo fits from MongoDB and write them to CSV."""
     radec_lookup = load_radec_lookup(name_file_path)
-    query = {"body": {"$elemMatch": {"sncosmo_result.success": True}}}
+    query = {"body.sncosmo_result.success": True}
 
     with MongoClient(mongo_uri) as client:
         collection = client[db_name][collection_name]
         cursor = collection.find(query, DEFAULT_PROJECTION).batch_size(batch_size)
+        print(list(cursor))
         df = strip_to_df(cursor, radec_lookup)
 
     output_csv.parent.mkdir(parents=True, exist_ok=True)
+    # Only save if not empty 
     df.to_csv(output_csv, index=False)
     return df
 
